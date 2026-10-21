@@ -100,6 +100,8 @@ fn finish_without_text(
 }
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
+// paste_tx can still be restoring the clipboard past RESTORE_TIMEOUT (slow WM_TIMER, locked clipboard).
+const RELIABLE_PASTE_RELEASE_MARGIN: Duration = Duration::from_secs(2);
 
 /// Deadline for the whole post-processing step, retries included. The HTTP
 /// client only bounds connecting, so an endpoint that accepts the request and
@@ -960,8 +962,10 @@ impl ShortcutAction for TranscribeAction {
                                                 }
                                             };
                                         match permit {
-                                            Some(permit) if restores_async => permit
-                                                .release_after(crate::paste_tx::RESTORE_TIMEOUT),
+                                            Some(permit) if restores_async => permit.release_after(
+                                                crate::paste_tx::RESTORE_TIMEOUT
+                                                    + RELIABLE_PASTE_RELEASE_MARGIN,
+                                            ),
                                             permit => drop(permit),
                                         }
                                         match (owns_ui(), notice) {
