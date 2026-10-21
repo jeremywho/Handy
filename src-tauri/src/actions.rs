@@ -1,3 +1,4 @@
+use crate::activity_gate::ActivityGate;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use crate::apple_intelligence;
 use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
@@ -738,6 +739,7 @@ impl ShortcutAction for TranscribeAction {
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
         let post_process = self.post_process;
         let cancel_generation = rm.cancel_generation();
+        let permit = app.state::<Arc<ActivityGate>>().take_dictation();
 
         tauri::async_runtime::spawn(async move {
             let _guard = FinishGuard(ah.clone(), Arc::clone(&tm));
@@ -909,6 +911,10 @@ impl ShortcutAction for TranscribeAction {
                                             return;
                                         }
 
+                                        let restores_async = cfg!(any(
+                                            target_os = "macos",
+                                            target_os = "windows"
+                                        )) && get_settings(&ah_clone).reliable_paste;
                                         // A new session may have taken over the
                                         // UI while this paste ran.
                                         let owns_ui =
@@ -953,6 +959,11 @@ impl ShortcutAction for TranscribeAction {
                                                     )
                                                 }
                                             };
+                                        match permit {
+                                            Some(permit) if restores_async => permit
+                                                .release_after(crate::paste_tx::RESTORE_TIMEOUT),
+                                            permit => drop(permit),
+                                        }
                                         match (owns_ui(), notice) {
                                             (true, Some(notice)) => {
                                                 notices::raise(&ah_clone, notice)
