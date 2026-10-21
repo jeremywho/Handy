@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Розшифровано без постобробки",
     "filePostProcessFailed": "Постобробка не завершилася, тому розшифровку збережено як є.",
     "fileTranscriptionFailedTitle": "Помилка транскрипції файлу",
-    "transcriptionFailedTitle": "Помилка транскрипції"
+    "transcriptionFailedTitle": "Помилка транскрипції",
+    "updateInstallingTitle": "Встановлення оновлення",
+    "updateInstalling": "Встановлюється оновлення. Спробуйте ще раз за хвилину."
   },
   "notices": {
     "errorOne": "{{n}} помилка",

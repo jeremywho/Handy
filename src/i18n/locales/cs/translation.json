@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Přepsáno bez následného zpracování",
     "filePostProcessFailed": "Následné zpracování se nedokončilo, takže byl přepis uložen beze změn.",
     "fileTranscriptionFailedTitle": "Přepis souboru selhal",
-    "transcriptionFailedTitle": "Přepis selhal"
+    "transcriptionFailedTitle": "Přepis selhal",
+    "updateInstallingTitle": "Instalace aktualizace",
+    "updateInstalling": "Instaluje se aktualizace. Zkuste to znovu za minutu."
   },
   "notices": {
     "errorOne": "{{n}} chyba",

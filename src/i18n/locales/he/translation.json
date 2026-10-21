@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "תומלל ללא עיבוד משלים",
     "filePostProcessFailed": "העיבוד המשלים לא הסתיים, ולכן התמלול נשמר כפי שהוא.",
     "fileTranscriptionFailedTitle": "תמלול הקובץ נכשל",
-    "transcriptionFailedTitle": "התמלול נכשל"
+    "transcriptionFailedTitle": "התמלול נכשל",
+    "updateInstallingTitle": "מתקין עדכון",
+    "updateInstalling": "מתבצעת התקנה של עדכון. נסה שוב בעוד דקה."
   },
   "notices": {
     "errorOne": "{{n}} שגיאה",

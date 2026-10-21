@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Ditranskripsi Tanpa Pascaproses",
     "filePostProcessFailed": "Pascaproses tidak selesai, jadi transkrip disimpan apa adanya.",
     "fileTranscriptionFailedTitle": "Transkripsi File Gagal",
-    "transcriptionFailedTitle": "Transkripsi Gagal"
+    "transcriptionFailedTitle": "Transkripsi Gagal",
+    "updateInstallingTitle": "Memasang Pembaruan",
+    "updateInstalling": "Pembaruan sedang dipasang. Coba lagi dalam satu menit."
   },
   "notices": {
     "errorOne": "{{n}} kesalahan",

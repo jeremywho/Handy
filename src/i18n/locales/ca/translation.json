@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Transcrit sense postprocessament",
     "filePostProcessFailed": "El postprocessament no ha acabat, així que la transcripció s'ha desat tal qual.",
     "fileTranscriptionFailedTitle": "La transcripció del fitxer ha fallat",
-    "transcriptionFailedTitle": "La transcripció ha fallat"
+    "transcriptionFailedTitle": "La transcripció ha fallat",
+    "updateInstallingTitle": "Instal·lant actualització",
+    "updateInstalling": "S'està instal·lant una actualització. Torna-ho a provar d'aquí a un minut."
   },
   "notices": {
     "errorOne": "{{n}} error",

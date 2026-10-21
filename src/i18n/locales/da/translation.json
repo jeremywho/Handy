@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Transskriberet uden efterbehandling",
     "filePostProcessFailed": "Efterbehandlingen blev ikke færdig, så transskriptionen blev gemt, som den er.",
     "fileTranscriptionFailedTitle": "Transskription af fil mislykkedes",
-    "transcriptionFailedTitle": "Transskription mislykkedes"
+    "transcriptionFailedTitle": "Transskription mislykkedes",
+    "updateInstallingTitle": "Installerer opdatering",
+    "updateInstalling": "En opdatering installeres. Prøv igen om et minut."
   },
   "notices": {
     "errorOne": "{{n}} fejl",

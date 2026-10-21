@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Przetranskrybowano bez postprocesu",
     "filePostProcessFailed": "Postproces nie został ukończony, więc transkrypcja została zapisana bez zmian.",
     "fileTranscriptionFailedTitle": "Transkrypcja pliku nie powiodła się",
-    "transcriptionFailedTitle": "Transkrypcja nie powiodła się"
+    "transcriptionFailedTitle": "Transkrypcja nie powiodła się",
+    "updateInstallingTitle": "Instalowanie aktualizacji",
+    "updateInstalling": "Trwa instalowanie aktualizacji. Spróbuj ponownie za minutę."
   },
   "notices": {
     "errorOne": "{{n}} błąd",

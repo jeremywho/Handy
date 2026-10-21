@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "후처리 없이 받아씀",
     "filePostProcessFailed": "후처리가 완료되지 않아 받아쓰기 결과를 그대로 저장했습니다.",
     "fileTranscriptionFailedTitle": "파일 음성 인식 실패",
-    "transcriptionFailedTitle": "음성 인식 실패"
+    "transcriptionFailedTitle": "음성 인식 실패",
+    "updateInstallingTitle": "업데이트 설치 중",
+    "updateInstalling": "업데이트를 설치하는 중입니다. 1분 후에 다시 시도하세요."
   },
   "notices": {
     "errorOne": "오류 {{n}}개",

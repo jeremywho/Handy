@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "ถอดเสียงโดยไม่มีการปรับแต่งข้อความ",
     "filePostProcessFailed": "การปรับแต่งข้อความไม่เสร็จสมบูรณ์ จึงบันทึกข้อความที่ถอดได้ตามเดิม",
     "fileTranscriptionFailedTitle": "ถอดเสียงไฟล์ไม่สำเร็จ",
-    "transcriptionFailedTitle": "ถอดเสียงไม่สำเร็จ"
+    "transcriptionFailedTitle": "ถอดเสียงไม่สำเร็จ",
+    "updateInstallingTitle": "กำลังติดตั้งการอัปเดต",
+    "updateInstalling": "กำลังติดตั้งการอัปเดต ลองอีกครั้งในอีกสักครู่"
   },
   "notices": {
     "errorOne": "ข้อผิดพลาด {{n}} รายการ",

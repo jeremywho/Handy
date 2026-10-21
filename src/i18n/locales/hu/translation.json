@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Átírva utófeldolgozás nélkül",
     "filePostProcessFailed": "Az utófeldolgozás nem fejeződött be, ezért az eredeti átirat lett mentve.",
     "fileTranscriptionFailedTitle": "A fájl átírása sikertelen",
-    "transcriptionFailedTitle": "Az átírás sikertelen"
+    "transcriptionFailedTitle": "Az átírás sikertelen",
+    "updateInstallingTitle": "Frissítés telepítése",
+    "updateInstalling": "Egy frissítés telepítése folyamatban van. Próbáld újra egy perc múlva."
   },
   "notices": {
     "errorOne": "{{n}} hiba",

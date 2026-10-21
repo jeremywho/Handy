@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Transcribed Without Post-Processing",
     "filePostProcessFailed": "Post Process didn't finish, so the transcript was saved as is.",
     "fileTranscriptionFailedTitle": "File Transcription Failed",
-    "transcriptionFailedTitle": "Transcription Failed"
+    "transcriptionFailedTitle": "Transcription Failed",
+    "updateInstallingTitle": "Update Installing",
+    "updateInstalling": "An update is installing. Try again in a minute."
   },
   "notices": {
     "errorOne": "{{n}} error",

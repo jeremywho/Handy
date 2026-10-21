@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "نُسخ بدون معالجة لاحقة",
     "filePostProcessFailed": "لم تكتمل المعالجة اللاحقة، لذا حُفظ النص المنسوخ كما هو.",
     "fileTranscriptionFailedTitle": "فشل التفريغ النصي للملف",
-    "transcriptionFailedTitle": "فشل التفريغ النصي"
+    "transcriptionFailedTitle": "فشل التفريغ النصي",
+    "updateInstallingTitle": "جارٍ تثبيت تحديث",
+    "updateInstalling": "جارٍ تثبيت تحديث. حاول مرة أخرى بعد دقيقة."
   },
   "notices": {
     "errorOne": "{{n}} خطأ",

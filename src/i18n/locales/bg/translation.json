@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Транскрибирано без постобработка",
     "filePostProcessFailed": "Постобработката не завърши, затова транскрипцията беше запазена без промени.",
     "fileTranscriptionFailedTitle": "Неуспешна транскрипция на файла",
-    "transcriptionFailedTitle": "Неуспешна транскрипция"
+    "transcriptionFailedTitle": "Неуспешна транскрипция",
+    "updateInstallingTitle": "Инсталиране на актуализация",
+    "updateInstalling": "Инсталира се актуализация. Опитайте отново след минута."
   },
   "notices": {
     "errorOne": "{{n}} грешка",

@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Trascritto senza post-elaborazione",
     "filePostProcessFailed": "La post-elaborazione non è terminata, quindi la trascrizione è stata salvata così com'è.",
     "fileTranscriptionFailedTitle": "Trascrizione del file non riuscita",
-    "transcriptionFailedTitle": "Trascrizione non riuscita"
+    "transcriptionFailedTitle": "Trascrizione non riuscita",
+    "updateInstallingTitle": "Installazione aggiornamento",
+    "updateInstalling": "È in corso l'installazione di un aggiornamento. Riprova tra un minuto."
   },
   "notices": {
     "errorOne": "{{n}} errore",

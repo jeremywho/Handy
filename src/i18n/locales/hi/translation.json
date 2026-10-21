@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "पोस्ट प्रोसेस के बिना ट्रांसक्राइब किया गया",
     "filePostProcessFailed": "पोस्ट प्रोसेस पूरा नहीं हुआ, इसलिए ट्रांसक्रिप्ट जैसा था वैसा ही सहेजा गया।",
     "fileTranscriptionFailedTitle": "फ़ाइल का ट्रांसक्रिप्शन नहीं हो सका",
-    "transcriptionFailedTitle": "ट्रांसक्रिप्शन नहीं हो सका"
+    "transcriptionFailedTitle": "ट्रांसक्रिप्शन नहीं हो सका",
+    "updateInstallingTitle": "अपडेट इंस्टॉल हो रहा है",
+    "updateInstalling": "एक अपडेट इंस्टॉल हो रहा है। एक मिनट में फिर से प्रयास करें।"
   },
   "notices": {
     "errorOne": "{{n}} त्रुटि",

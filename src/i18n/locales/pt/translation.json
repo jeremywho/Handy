@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Transcrito sem pós-processamento",
     "filePostProcessFailed": "O pós-processamento não terminou, então a transcrição foi salva como está.",
     "fileTranscriptionFailedTitle": "Falha na transcrição do arquivo",
-    "transcriptionFailedTitle": "Falha na transcrição"
+    "transcriptionFailedTitle": "Falha na transcrição",
+    "updateInstallingTitle": "Instalando atualização",
+    "updateInstalling": "Uma atualização está sendo instalada. Tente novamente em um minuto."
   },
   "notices": {
     "errorOne": "{{n}} erro",

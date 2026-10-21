@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Transcrit sans post-traitement",
     "filePostProcessFailed": "Le post-traitement n'a pas abouti, la transcription a donc été enregistrée telle quelle.",
     "fileTranscriptionFailedTitle": "Échec de la transcription du fichier",
-    "transcriptionFailedTitle": "Échec de la transcription"
+    "transcriptionFailedTitle": "Échec de la transcription",
+    "updateInstallingTitle": "Installation de la mise à jour",
+    "updateInstalling": "Une mise à jour est en cours d'installation. Réessayez dans une minute."
   },
   "notices": {
     "errorOne": "{{n}} erreur",

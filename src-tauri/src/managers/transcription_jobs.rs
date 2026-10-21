@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use crate::actions::process_transcription_output;
+use crate::activity_gate::{ActivityGate, ActivityPermit, InstallInProgress};
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::transcription::{
@@ -63,6 +64,7 @@ struct Jobs {
     /// Entry ids of files waiting to be transcribed.
     files: VecDeque<i64>,
     running: Option<Running>,
+    gate_permit: Option<ActivityPermit>,
 }
 
 impl Jobs {
@@ -76,6 +78,34 @@ impl Jobs {
 
     fn is_idle(&self) -> bool {
         self.running.is_none() && self.retries.is_empty() && self.files.is_empty()
+    }
+
+    fn admit_and_queue(
+        &mut self,
+        gate: &Arc<ActivityGate>,
+        entry_id: i64,
+        retry: bool,
+    ) -> Result<bool, InstallInProgress> {
+        if self.has(entry_id) {
+            return Ok(false);
+        }
+        if self.gate_permit.is_none() {
+            self.gate_permit = Some(gate.try_acquire()?);
+        }
+        if retry {
+            self.retries.push_back(entry_id);
+        } else {
+            self.files.push_back(entry_id);
+        }
+        Ok(true)
+    }
+
+    fn take_released_permit(&mut self) -> Option<ActivityPermit> {
+        if self.is_idle() {
+            self.gate_permit.take()
+        } else {
+            None
+        }
     }
 
     /// Drops the entry from the queues; whether it was in one.
@@ -118,6 +148,12 @@ impl TranscriptionJobManager {
     /// Decodes `path` into a recording, then adds it to History and queues
     /// it. The recording exists first, so no entry is ever without audio.
     pub fn transcribe_file(&self, path: PathBuf) -> Result<HistoryEntry> {
+        let _decode_permit = self
+            .app
+            .state::<Arc<ActivityGate>>()
+            .try_acquire()
+            .map_err(|_| anyhow!("An update is installing. Try again in a minute."))?;
+
         // A malformed file may panic the decoder.
         let samples = catch_unwind(AssertUnwindSafe(|| decode_audio_file(&path))).unwrap_or_else(
             |payload| {
@@ -169,34 +205,46 @@ impl TranscriptionJobManager {
     /// Queues the entry to be transcribed from its recording, unless it
     /// already is.
     fn queue(&self, entry_id: i64, retry: bool) {
-        {
+        let gate = self.app.state::<Arc<ActivityGate>>();
+        let admitted = {
             let mut jobs = self.lock();
-            if jobs.has(entry_id) {
-                return;
+            match jobs.admit_and_queue(&gate, entry_id, retry) {
+                Ok(true) => {
+                    self.sync_job_active(&jobs);
+                    Ok(true)
+                }
+                Ok(false) => Ok(false),
+                Err(err) => Err(err),
             }
-            if retry {
-                jobs.retries.push_back(entry_id);
-            } else {
-                jobs.files.push_back(entry_id);
+        };
+        match admitted {
+            Ok(true) => {
+                self.emit(entry_id, TranscriptionJobStatus::Queued);
+                crate::tray::update_tray_menu(&self.app);
+                self.wake.notify_one();
             }
-            self.sync_job_active(&jobs);
+            Ok(false) => {}
+            Err(InstallInProgress) => {
+                warn!("Not queuing history entry {entry_id}: an update is installing");
+                notices::raise(
+                    &self.app,
+                    Notice::new(NoticeCode::UpdateInstalling, NoticeSource::File),
+                );
+            }
         }
-        self.emit(entry_id, TranscriptionJobStatus::Queued);
-        crate::tray::update_tray_menu(&self.app);
-        self.wake.notify_one();
     }
 
     /// Stops the entry's job: a queued one is dropped, a running one stops
     /// before its next chunk.
     pub fn cancel(&self, entry_id: i64) {
-        let (was_queued, idle) = {
+        let (was_queued, idle, _released_permit) = {
             let mut jobs = self.lock();
             let was_queued = jobs.unqueue(entry_id);
             if let Some(running) = jobs.running.as_ref().filter(|r| r.entry_id == entry_id) {
                 running.cancelled.store(true, Ordering::Release);
             }
             self.sync_job_active(&jobs);
-            (was_queued, jobs.is_idle())
+            (was_queued, jobs.is_idle(), jobs.take_released_permit())
         };
         // A running job reports its own end from the job loop; a queued one
         // never reaches it, so it is reported here.
@@ -253,11 +301,11 @@ impl TranscriptionJobManager {
             let result = catch_unwind(AssertUnwindSafe(|| self.run_job(entry_id, &cancelled)))
                 .unwrap_or_else(|payload| Err(crashed(payload.as_ref())));
 
-            let idle = {
+            let (idle, _released_permit) = {
                 let mut jobs = self.lock();
                 jobs.running = None;
                 self.sync_job_active(&jobs);
-                jobs.is_idle()
+                (jobs.is_idle(), jobs.take_released_permit())
             };
             let tm = self.app.state::<Arc<TranscriptionManager>>();
             if idle {
@@ -402,5 +450,44 @@ impl ChunkControl for Control<'_> {
         }
         self.manager
             .emit(self.entry_id, TranscriptionJobStatus::Running { percent });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queueing_holds_activity_gate_until_idle() {
+        let gate = ActivityGate::new();
+        let mut jobs = Jobs::default();
+
+        assert_eq!(jobs.admit_and_queue(&gate, 1, true), Ok(true));
+        assert_eq!(jobs.admit_and_queue(&gate, 1, true), Ok(false));
+        assert_eq!(jobs.admit_and_queue(&gate, 2, false), Ok(true));
+        assert!(gate.try_begin_install().is_none());
+
+        assert!(jobs.unqueue(1));
+        assert!(jobs.take_released_permit().is_none());
+        assert!(gate.try_begin_install().is_none());
+
+        assert!(jobs.unqueue(2));
+        let released = jobs.take_released_permit();
+        assert!(released.is_some());
+        drop(released);
+        assert!(gate.try_begin_install().is_some());
+    }
+
+    #[test]
+    fn queueing_refused_while_install_in_progress() {
+        let gate = ActivityGate::new();
+        let _install = gate.try_begin_install().expect("install on idle gate");
+        let mut jobs = Jobs::default();
+
+        assert_eq!(
+            jobs.admit_and_queue(&gate, 1, true),
+            Err(InstallInProgress)
+        );
+        assert!(jobs.is_idle());
     }
 }

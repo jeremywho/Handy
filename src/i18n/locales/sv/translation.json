@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Transkriberat utan efterbearbetning",
     "filePostProcessFailed": "Efterbearbetningen slutfördes inte, så transkriptionen sparades som den är.",
     "fileTranscriptionFailedTitle": "Transkriptionen av filen misslyckades",
-    "transcriptionFailedTitle": "Transkriptionen misslyckades"
+    "transcriptionFailedTitle": "Transkriptionen misslyckades",
+    "updateInstallingTitle": "Installerar uppdatering",
+    "updateInstalling": "En uppdatering installeras. Försök igen om en minut."
   },
   "notices": {
     "errorOne": "{{n}} fel",

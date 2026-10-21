@@ -957,7 +957,9 @@
     "filePostProcessFailedTitle": "Đã chép lời không qua xử lý sau",
     "filePostProcessFailed": "Xử lý sau chưa hoàn tất nên bản chép lời được lưu nguyên trạng.",
     "fileTranscriptionFailedTitle": "Phiên âm tệp thất bại",
-    "transcriptionFailedTitle": "Phiên âm thất bại"
+    "transcriptionFailedTitle": "Phiên âm thất bại",
+    "updateInstallingTitle": "Đang cài đặt cập nhật",
+    "updateInstalling": "Đang cài đặt bản cập nhật. Hãy thử lại sau một phút."
   },
   "notices": {
     "errorOne": "{{n}} lỗi",
