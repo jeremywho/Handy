@@ -1,13 +1,14 @@
 # Fork patches
 
-Carried on top of upstream cjpais/Handy v0.9.8 (see `base.json`).
+Carried on top of upstream cjpais/Handy v0.10.2 (see `base.json`).
 
-- fix: close the settings window instead of hiding it — carried — a hidden settings window keeps its WebView2 renderer resident while Handy sits in the tray; not upstream at v0.9.8.
+- fix: close the settings window instead of hiding it — carried — a hidden settings window keeps its WebView2 renderer resident while Handy sits in the tray; not upstream at v0.10.2.
 - fork: identity (endpoint, key, no Authenticode) and config guard — carried — the app must trust only the fork's releases.
-- fork: ActivityGate, single updater path, idle-gated background updater — carried — self-updates must never interrupt dictation.
-- fork: release scripts and fork-release.yml — carried — rebuilds and publishes on every upstream release.
+- fork: ActivityGate, single updater path, idle-gated background updater — carried — self-updates must never interrupt dictation, history retries, or file transcriptions (gated through `TranscriptionJobManager` and surfaced via `NoticeCode::UpdateInstalling`).
+- fork: release scripts and fork-release.yml — carried — rebuilds and publishes on every upstream release (updated at v0.10.2 to drop ONNX Runtime and run `bun run check:catalog`).
 
 First release `v0.9.8-jw.1` was installed over stock 0.9.8 on 2026-10-21 (backup in `D:\Backups\handy-2026-10-21`).
+Rebased manually onto upstream v0.10.2 on 2026-11-30 after `src-tauri/src/lib.rs`, `src-tauri/src/actions.rs`, `src-tauri/src/commands/history.rs`, and the new notices framework changed upstream.
 
 ## Baseline at v0.9.8
 
