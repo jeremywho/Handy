@@ -352,21 +352,6 @@ jobs:
           Write-Host "HANDY_VC_REDIST_DIRS=$dirs"
           Add-Content -Path $env:GITHUB_ENV -Value "HANDY_VC_REDIST_DIRS=$dirs"
 
-      - name: Install ONNX Runtime (baseline, dynamic)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $ORT_VERSION = "1.24.2"
-          $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-win-x64-$ORT_VERSION.zip"
-          $zip = Join-Path $env:RUNNER_TEMP "ort.zip"
-          $dist = Join-Path $env:RUNNER_TEMP "ort-dist"
-          Invoke-WebRequest -Uri $url -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath $dist -Force
-          $ortLib = (Resolve-Path (Join-Path $dist "onnxruntime-win-x64-$ORT_VERSION/lib")).Path
-          Write-Host "ORT_LIB_LOCATION=$ortLib"
-          Add-Content -Path $env:GITHUB_ENV -Value "ORT_LIB_LOCATION=$ortLib"
-          Add-Content -Path $env:GITHUB_ENV -Value "ORT_PREFER_DYNAMIC_LINK=1"
-
       - name: Install SPIRV-Headers for the transcribe-cpp Vulkan build
         shell: pwsh
         run: |
@@ -392,6 +377,9 @@ jobs:
 
       - name: Model language coverage
         run: bun run check:model-languages
+
+      - name: Bundled model catalog
+        run: bun run check:catalog
 
       - name: Install Playwright browsers
         run: bunx playwright install chromium
@@ -493,21 +481,6 @@ jobs:
           Write-Host "HANDY_VC_REDIST_DIRS=$dirs"
           Add-Content -Path $env:GITHUB_ENV -Value "HANDY_VC_REDIST_DIRS=$dirs"
 
-      - name: Install ONNX Runtime (baseline, dynamic)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $ORT_VERSION = "1.24.2"
-          $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-win-x64-$ORT_VERSION.zip"
-          $zip = Join-Path $env:RUNNER_TEMP "ort.zip"
-          $dist = Join-Path $env:RUNNER_TEMP "ort-dist"
-          Invoke-WebRequest -Uri $url -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath $dist -Force
-          $ortLib = (Resolve-Path (Join-Path $dist "onnxruntime-win-x64-$ORT_VERSION/lib")).Path
-          Write-Host "ORT_LIB_LOCATION=$ortLib"
-          Add-Content -Path $env:GITHUB_ENV -Value "ORT_LIB_LOCATION=$ortLib"
-          Add-Content -Path $env:GITHUB_ENV -Value "ORT_PREFER_DYNAMIC_LINK=1"
-
       - name: Install SPIRV-Headers for the transcribe-cpp Vulkan build
         shell: pwsh
         run: |
@@ -527,7 +500,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $staged = Get-ChildItem "src-tauri/transcribe-libs" -Filter "*.dll" -ErrorAction SilentlyContinue
           if (-not $staged) { throw "src-tauri/transcribe-libs contains no DLLs" }
-          foreach ($name in @("msvcp140.dll", "vcruntime140.dll", "vcomp140.dll", "onnxruntime.dll")) {
+          foreach ($name in @("msvcp140.dll", "vcruntime140.dll", "vcomp140.dll")) {
             if (-not ($staged | Where-Object { $_.Name -ieq $name })) { throw "Staging is missing $name" }
           }
           if (-not ($staged | Where-Object { $_.Name -like "*transcribe*" })) { throw "Staging is missing transcribe runtime DLLs" }

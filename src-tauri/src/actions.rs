@@ -913,10 +913,9 @@ impl ShortcutAction for TranscribeAction {
                                             return;
                                         }
 
-                                        let restores_async = cfg!(any(
-                                            target_os = "macos",
-                                            target_os = "windows"
-                                        )) && get_settings(&ah_clone).reliable_paste;
+                                        let restores_async =
+                                            cfg!(any(target_os = "macos", target_os = "windows"))
+                                                && get_settings(&ah_clone).reliable_paste;
                                         // A new session may have taken over the
                                         // UI while this paste ran.
                                         let owns_ui =

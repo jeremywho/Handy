@@ -484,10 +484,7 @@ mod tests {
         let _install = gate.try_begin_install().expect("install on idle gate");
         let mut jobs = Jobs::default();
 
-        assert_eq!(
-            jobs.admit_and_queue(&gate, 1, true),
-            Err(InstallInProgress)
-        );
+        assert_eq!(jobs.admit_and_queue(&gate, 1, true), Err(InstallInProgress));
         assert!(jobs.is_idle());
     }
 }
