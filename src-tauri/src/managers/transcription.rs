@@ -534,6 +534,8 @@ impl TranscriptionManager {
         debug!("Starting to load model: {}", model_id);
 
         // Emit loading started event
+        #[cfg(target_os = "windows")]
+        overlay::on_model_loading(true);
         let _ = self.app_handle.emit(
             "model-state-changed",
             ModelStateEvent {
@@ -548,6 +550,8 @@ impl TranscriptionManager {
             Some(model_info) => model_info,
             None => {
                 let error_msg = format!("Model not found: {}", model_id);
+                #[cfg(target_os = "windows")]
+                overlay::on_model_loading(false);
                 let _ = self.app_handle.emit(
                     "model-state-changed",
                     ModelStateEvent {
@@ -564,6 +568,8 @@ impl TranscriptionManager {
         // Every failure after loading starts must emit a terminal event so the
         // frontend can never remain in its loading state.
         let emit_loading_failed = |error_msg: &str| {
+            #[cfg(target_os = "windows")]
+            overlay::on_model_loading(false);
             let _ = self.app_handle.emit(
                 "model-state-changed",
                 ModelStateEvent {
@@ -667,6 +673,8 @@ impl TranscriptionManager {
         self.touch_activity();
 
         // Emit loading completed event
+        #[cfg(target_os = "windows")]
+        overlay::on_model_loading(false);
         let _ = self.app_handle.emit(
             "model-state-changed",
             ModelStateEvent {
@@ -968,6 +976,8 @@ impl TranscriptionManager {
 
     /// Emit a working-phase event to the streaming overlay (spinner + label).
     pub fn emit_stream_working(&self, kind: StreamWorkKind) {
+        #[cfg(target_os = "windows")]
+        overlay::on_stream_working(kind);
         let _ = StreamPhaseEvent {
             phase: StreamPhase::Working,
             kind: Some(kind),
@@ -1430,6 +1440,8 @@ fn agreed_language(transcripts: &[Transcript]) -> Option<String> {
 }
 
 fn emit_stream_text(app_handle: &AppHandle, committed: &str, tentative: &str) {
+    #[cfg(target_os = "windows")]
+    overlay::on_stream_text(committed, tentative);
     let _ = StreamTextEvent {
         committed: committed.to_string(),
         tentative: tentative.to_string(),

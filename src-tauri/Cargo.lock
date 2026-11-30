@@ -2529,6 +2529,7 @@ dependencies = [
  "webview2-com",
  "whatlang",
  "windows 0.61.3",
+ "windows-numerics 0.2.0",
  "winreg 0.55.0",
 ]
 

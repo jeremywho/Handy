@@ -676,6 +676,8 @@ pub fn change_theme_setting(app: AppHandle, theme: String) -> Result<(), String>
 /// its window theming is backend-dependent and unreliable.
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn apply_window_theme(app: &AppHandle, theme: Theme) {
+    #[cfg(target_os = "windows")]
+    crate::overlay::on_theme_changed(theme);
     let window_theme = match theme {
         Theme::System => None,
         Theme::Light => Some(tauri::Theme::Light),

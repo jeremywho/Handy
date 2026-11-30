@@ -19,6 +19,8 @@ mod languages;
 mod llm_client;
 mod managers;
 mod memory;
+#[cfg(target_os = "windows")]
+mod native_overlay;
 mod notices;
 mod overlay;
 mod paste_tx;
@@ -239,6 +241,22 @@ fn apply_startup_activation_policy(app: &mut tauri::App, headless_mode: bool) {
         log::info!("Starting hidden with tray available: launching as Accessory (no Dock icon)");
         app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     }
+}
+
+fn can_start_without_main_window(
+    platform_supports_lazy_main: bool,
+    onboarding_completed: bool,
+    should_hide: bool,
+    tray_available: bool,
+    should_force_show: bool,
+    needs_model_migration: bool,
+) -> bool {
+    platform_supports_lazy_main
+        && onboarding_completed
+        && should_hide
+        && tray_available
+        && !should_force_show
+        && !needs_model_migration
 }
 
 #[allow(unused_variables)]
@@ -1126,16 +1144,7 @@ pub fn run(cli_args: CliArgs) {
                 return Ok(());
             }
 
-            build_main_window(app.handle())?;
-
             let mut settings = get_settings(app.handle());
-
-            // Apply the persisted appearance theme to the native title bar before
-            // the window is shown, so it matches the in-app palette without a flash
-            // of the wrong theme. See `apply_window_theme` for what this does per
-            // platform.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            shortcut::apply_window_theme(app.handle(), settings.theme);
 
             // CLI --debug flag overrides debug_mode and log level (runtime-only, not persisted)
             if cli_args.debug {
@@ -1195,7 +1204,7 @@ pub fn run(cli_args: CliArgs) {
 
             // Show main window only if not starting hidden.
             // CLI --start-hidden flag overrides the setting.
-            // But if permission onboarding is required, always show the window.
+            // But if permission onboarding or model migration is required, always show the window.
             let should_hide = settings.start_hidden || cli_args.start_hidden;
             let should_force_show = should_force_show_permissions_window(&app_handle);
 
@@ -1203,8 +1212,37 @@ pub fn run(cli_args: CliArgs) {
             // anyway. Without a tray icon, the dock is the only way back in.
             // Keep in sync with `apply_startup_activation_policy` (macOS).
             let tray_available = settings.show_tray_icon && !cli_args.no_tray;
-            if should_force_show || !should_hide || !tray_available {
+            let needs_model_migration = app_handle
+                .state::<Arc<ModelManager>>()
+                .get_retired_models()
+                .iter()
+                .any(|m| m.id == settings.selected_model);
+
+            if can_start_without_main_window(
+                cfg!(not(target_os = "macos")),
+                settings.onboarding_completed,
+                should_hide,
+                tray_available,
+                should_force_show,
+                needs_model_migration,
+            ) {
+                if let Err(err) = commands::initialize_enigo(app_handle.clone()) {
+                    log::warn!("Failed to initialize Enigo during hidden startup: {err}");
+                }
+                if let Err(err) = commands::initialize_shortcuts(app_handle.clone()) {
+                    log::warn!("Failed to initialize shortcuts during hidden startup: {err}");
+                }
+            } else if should_force_show
+                || !should_hide
+                || !tray_available
+                || !settings.onboarding_completed
+                || needs_model_migration
+            {
                 show_main_window(&app_handle);
+            } else {
+                build_main_window(&app_handle)?;
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                shortcut::apply_window_theme(&app_handle, settings.theme);
             }
 
             Ok(())
@@ -1286,4 +1324,34 @@ pub fn run(cli_args: CliArgs) {
         // could block quitting behind a hung model load.
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_start_without_main_window;
+
+    #[test]
+    fn lazy_main_window_requires_hidden_returning_tray_launch_without_blockers() {
+        assert!(can_start_without_main_window(
+            true, true, true, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            false, true, true, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, false, true, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, false, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, true, false, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, true, true, true, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, true, true, false, true
+        ));
+    }
 }

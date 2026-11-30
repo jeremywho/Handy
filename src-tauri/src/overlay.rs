@@ -4,12 +4,15 @@ use crate::settings;
 use crate::settings::{OverlayPosition, OverlayStyle};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
+
+#[cfg(not(target_os = "windows"))]
+use tauri::{Emitter, Manager};
 
 #[cfg(not(target_os = "macos"))]
 use log::debug;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use tauri::WebviewWindowBuilder;
 
 #[cfg(target_os = "macos")]
@@ -167,36 +170,6 @@ fn init_gtk_layer_shell(overlay_window: &tauri::webview::WebviewWindow) -> bool 
     false
 }
 
-/// Forces a window to be topmost using Win32 API (Windows only)
-/// This is more reliable than Tauri's set_always_on_top which can be overridden
-#[cfg(target_os = "windows")]
-fn force_overlay_topmost(overlay_window: &tauri::webview::WebviewWindow) {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-    };
-
-    // Clone because run_on_main_thread takes 'static
-    let overlay_clone = overlay_window.clone();
-
-    // Make sure the Win32 call happens on the UI thread
-    let _ = overlay_clone.clone().run_on_main_thread(move || {
-        if let Ok(hwnd) = overlay_clone.hwnd() {
-            unsafe {
-                // Force Z-order: make this window topmost without changing size/pos or stealing focus
-                let _ = SetWindowPos(
-                    hwnd,
-                    Some(HWND_TOPMOST),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
-            }
-        }
-    });
-}
-
 fn get_monitor_with_cursor(app_handle: &AppHandle) -> Option<tauri::Monitor> {
     if let Some(mouse_location) = input::get_cursor_position(app_handle) {
         if let Ok(monitors) = app_handle.available_monitors() {
@@ -264,7 +237,8 @@ fn is_mouse_within_monitor(
 /// We must use LogicalPosition (not PhysicalPosition) because Tauri/tao
 /// converts PhysicalPosition using the scale factor of the monitor the window
 /// is *currently* on, which is wrong when moving cross-monitor. Windows uses
-/// `place_windows_overlay` instead (no single logical space across mixed DPI).
+/// `windows_overlay_window_bounds` instead (no single logical space across mixed DPI).
+#[cfg(not(target_os = "windows"))]
 fn calculate_overlay_position(
     app_handle: &AppHandle,
     width: f64,
@@ -355,60 +329,51 @@ fn windows_overlay_bounds(
     (x, y, width, height)
 }
 
-/// Moves and sizes the overlay in one native SetWindowPos, bypassing tao's
-/// current-DPI logical conversion that mislands cross-monitor moves.
+/// Native overlay bounds in physical pixels plus logical size and combined
+/// DPI * Windows text-scale factor for Direct2D rendering.
 #[cfg(target_os = "windows")]
-fn place_windows_overlay(
+fn windows_overlay_window_bounds(
     app_handle: &AppHandle,
-    overlay_window: &tauri::webview::WebviewWindow,
-    logical_width: f64,
-    logical_height: f64,
-) -> Result<(), String> {
-    use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
-
-    let monitor = get_monitor_with_cursor(app_handle)
-        .ok_or_else(|| "failed to determine the monitor containing the cursor".to_string())?;
+    state: &str,
+) -> Option<crate::native_overlay::WindowBounds> {
+    let monitor = get_monitor_with_cursor(app_handle)?;
+    let (logical_width, logical_height) = overlay_dimensions(state);
+    let scale = monitor.scale_factor();
     let text_scale = windows_text_scale_factor();
+    let overlay_position = settings::get_settings(app_handle).overlay_position;
     let (x, y, width, height) = windows_overlay_bounds(
         *monitor.position(),
         *monitor.size(),
-        monitor.scale_factor(),
+        scale,
         text_scale,
         logical_width,
         logical_height,
-        settings::get_settings(app_handle).overlay_position,
+        overlay_position,
     );
-    let hwnd = overlay_window
-        .hwnd()
-        .map_err(|error| format!("failed to get overlay window handle: {error}"))?;
-
-    unsafe {
-        SetWindowPos(
-            hwnd,
-            None,
-            x,
-            y,
-            width,
-            height,
-            SWP_NOACTIVATE | SWP_NOZORDER,
-        )
-        .map_err(|error| format!("failed to set overlay bounds: {error}"))?;
-    }
-
-    log::debug!(
-        "windows overlay bounds: x={} y={} width={} height={} scale={} text_scale={}",
+    debug!(
+        "native windows overlay bounds: state={} x={} y={} width={} height={} scale={} text_scale={}",
+        state, x, y, width, height, scale, text_scale
+    );
+    Some(crate::native_overlay::WindowBounds {
         x,
         y,
         width,
         height,
-        monitor.scale_factor(),
-        text_scale
-    );
-    Ok(())
+        logical_width: logical_width as f32,
+        logical_height: logical_height as f32,
+        content_scale: (scale * text_scale) as f32,
+    })
+}
+
+/// Initializes the native Direct2D/DirectWrite overlay on Windows so no
+/// persistent WebView2 `recording_overlay` window stays resident in memory.
+#[cfg(target_os = "windows")]
+pub fn create_recording_overlay(app_handle: &AppHandle) {
+    crate::native_overlay::init(app_handle);
 }
 
 /// Creates the recording overlay window and keeps it hidden by default
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn create_recording_overlay(app_handle: &AppHandle) {
     // On Linux (Wayland), monitor detection often fails, but we don't need exact coordinates
     // for Layer Shell as we use anchors. On other platforms, we require a monitor.
@@ -547,6 +512,27 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
     let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state));
 }
 
+#[cfg(target_os = "windows")]
+fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
+    OVERLAY_SHOW_GENERATION.fetch_add(1, Ordering::SeqCst);
+    WINDOWS_OVERLAY_IS_STREAMING.store(is_live_state(state), Ordering::Relaxed);
+    let Some(bounds) = windows_overlay_window_bounds(app_handle, state) else {
+        log::error!("Failed to place native recording overlay: no monitor found");
+        return;
+    };
+    let settings = settings::get_settings(app_handle);
+    let locale = (!settings.app_language.is_empty()).then_some(settings.app_language);
+    let labels = crate::native_overlay::OverlayLabels::for_locale(locale);
+    crate::native_overlay::show(
+        crate::native_overlay::VisualState::from_name(state),
+        settings.overlay_position,
+        settings.theme,
+        labels,
+        bounds,
+    );
+}
+
+#[cfg(not(target_os = "windows"))]
 fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
     // Size the overlay for this state (compact vs. streaming), then position it.
     let (width, height) = overlay_dimensions(state);
@@ -574,15 +560,11 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
 
         if !shown_with_layer_shell {
             let size_started = std::time::Instant::now();
-            #[cfg(not(target_os = "windows"))]
             let _ =
                 overlay_window.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
-            #[cfg(target_os = "windows")]
-            WINDOWS_OVERLAY_IS_STREAMING.store(is_live_state(state), Ordering::Relaxed);
             let size_elapsed = size_started.elapsed();
 
             let pos_started = std::time::Instant::now();
-            #[cfg(not(target_os = "windows"))]
             let set_pos_elapsed =
                 if let Some((x, y)) = calculate_overlay_position(app_handle, width, height) {
                     let set_pos_started = std::time::Instant::now();
@@ -592,32 +574,11 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
                 } else {
                     std::time::Duration::ZERO
                 };
-            #[cfg(target_os = "windows")]
-            let set_pos_elapsed = {
-                let set_pos_started = std::time::Instant::now();
-                if let Err(error) =
-                    place_windows_overlay(app_handle, &overlay_window, width, height)
-                {
-                    log::error!("Failed to place recording overlay: {error}");
-                }
-                set_pos_started.elapsed()
-            };
             let pos_calc_elapsed = pos_started.elapsed() - set_pos_elapsed;
 
             let show_started = std::time::Instant::now();
             let _ = overlay_window.show();
             let show_elapsed = show_started.elapsed();
-
-            // On Windows, aggressively re-assert "topmost" in the native Z-order after showing
-            #[cfg(target_os = "windows")]
-            force_overlay_topmost(&overlay_window);
-
-            // Re-assert bounds after show(): the pre-show move crosses the DPI
-            // boundary, and tao's WM_DPICHANGED reflow clobbers the first placement.
-            #[cfg(target_os = "windows")]
-            if let Err(error) = place_windows_overlay(app_handle, &overlay_window, width, height) {
-                log::error!("Failed to re-assert recording overlay position: {error}");
-            }
 
             log::debug!(
                 "overlay '{}': set_size={:?} pos_calc={:?} set_pos={:?} show={:?}",
@@ -644,10 +605,19 @@ pub fn emit_recording_ready(app_handle: &AppHandle) {
     // Showing the overlay is also queued onto the main thread. Queue readiness
     // there as well so a very fast always-on stream cannot overtake show-overlay
     // and then get reset back to the arming state by the frontend.
-    let handle = app_handle.clone();
-    let _ = app_handle.run_on_main_thread(move || {
-        let _ = handle.emit_to("recording_overlay", "recording-ready", ());
-    });
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app_handle.run_on_main_thread(|| {
+            crate::native_overlay::recording_ready();
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let handle = app_handle.clone();
+        let _ = app_handle.run_on_main_thread(move || {
+            let _ = handle.emit_to("recording_overlay", "recording-ready", ());
+        });
+    }
 }
 
 /// Shows the recording overlay window with fade-in animation
@@ -685,8 +655,39 @@ pub fn show_overlay_notice(app_handle: &AppHandle, notice: &Notice) {
     let notice = notice.clone();
     // On the main thread for the same reason as show_overlay_state.
     let _ = app_handle.run_on_main_thread(move || {
-        let _ = handle.emit_to("recording_overlay", "overlay-notice", notice);
-        show_overlay_state_on_main(&handle, state);
+        #[cfg(target_os = "windows")]
+        {
+            OVERLAY_SHOW_GENERATION.fetch_add(1, Ordering::SeqCst);
+            WINDOWS_OVERLAY_IS_STREAMING.store(is_live_state(state), Ordering::Relaxed);
+            if let Some(bounds) = windows_overlay_window_bounds(&handle, state) {
+                let settings = settings::get_settings(&handle);
+                let locale = (!settings.app_language.is_empty()).then_some(settings.app_language);
+                let title = notice
+                    .code
+                    .tray_title(&crate::tray_i18n::get_tray_translations(locale.clone()))
+                    .to_string();
+                let explanation =
+                    crate::native_overlay::notice_explanation(notice.code).map(str::to_string);
+                let labels = crate::native_overlay::OverlayLabels::for_locale(locale);
+                crate::native_overlay::show_notice(
+                    notice,
+                    title,
+                    explanation,
+                    crate::native_overlay::VisualState::from_name(state),
+                    settings.overlay_position,
+                    settings.theme,
+                    labels,
+                    bounds,
+                );
+            } else {
+                log::error!("Failed to place native notice overlay: no monitor found");
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = handle.emit_to("recording_overlay", "overlay-notice", notice);
+            show_overlay_state_on_main(&handle, state);
+        }
 
         let generation = OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst);
         OVERLAY_NOTICE_GENERATION.store(generation, Ordering::SeqCst);
@@ -719,6 +720,20 @@ pub fn update_overlay_position(app_handle: &AppHandle) {
     let _ = app_handle.run_on_main_thread(move || update_overlay_position_on_main(&handle));
 }
 
+#[cfg(target_os = "windows")]
+fn update_overlay_position_on_main(app_handle: &AppHandle) {
+    let state = if WINDOWS_OVERLAY_IS_STREAMING.load(Ordering::Relaxed) {
+        "streaming"
+    } else {
+        "recording"
+    };
+    if let Some(bounds) = windows_overlay_window_bounds(app_handle, state) {
+        let position = settings::get_settings(app_handle).overlay_position;
+        crate::native_overlay::reposition(position, bounds);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
 fn update_overlay_position_on_main(app_handle: &AppHandle) {
     if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
         #[cfg(target_os = "linux")]
@@ -731,29 +746,13 @@ fn update_overlay_position_on_main(app_handle: &AppHandle) {
             return;
         }
 
-        #[cfg(target_os = "windows")]
-        {
-            let state = if WINDOWS_OVERLAY_IS_STREAMING.load(Ordering::Relaxed) {
-                "streaming"
-            } else {
-                "recording"
-            };
-            let (width, height) = overlay_dimensions(state);
-            if let Err(error) = place_windows_overlay(app_handle, &overlay_window, width, height) {
-                log::error!("Failed to update recording overlay position: {error}");
-            }
-        }
-
-        #[cfg(not(target_os = "windows"))]
-        {
-            // Use the window's current size so centering stays correct whether the
-            // overlay is in compact or streaming layout.
-            let (width, height) = current_overlay_logical_size(&overlay_window)
-                .unwrap_or((OVERLAY_WIDTH, OVERLAY_HEIGHT));
-            if let Some((x, y)) = calculate_overlay_position(app_handle, width, height) {
-                let _ = overlay_window
-                    .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
-            }
+        // Use the window's current size so centering stays correct whether the
+        // overlay is in compact or streaming layout.
+        let (width, height) = current_overlay_logical_size(&overlay_window)
+            .unwrap_or((OVERLAY_WIDTH, OVERLAY_HEIGHT));
+        if let Some((x, y)) = calculate_overlay_position(app_handle, width, height) {
+            let _ = overlay_window
+                .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
         }
     }
 }
@@ -781,25 +780,38 @@ static OVERLAY_SESSION_LIVE: AtomicBool = AtomicBool::new(false);
 pub fn hide_recording_overlay(app_handle: &AppHandle) {
     OVERLAY_SESSION_SHOWING.store(false, Ordering::SeqCst);
     OVERLAY_SESSION_LIVE.store(false, Ordering::SeqCst);
-    // Always hide the overlay regardless of settings - if setting was changed while recording,
-    // we still want to hide it properly
-    if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-        // Snapshot before doing anything observable, so any show that lands
-        // after this point invalidates the delayed hide below.
-        let scheduled_at = OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst);
-        // Emit event to trigger fade-out animation
-        let _ = overlay_window.emit("hide-overlay", ());
-        // Hide the window after a short delay to allow animation to complete,
-        // unless a newer session has shown the overlay again by then.
-        let window_clone = overlay_window.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            if OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst) != scheduled_at {
-                log::debug!("Skipping stale overlay hide: a newer session is showing the overlay");
-                return;
-            }
-            let _ = window_clone.hide();
+    #[cfg(target_os = "windows")]
+    {
+        // Queue on the main thread so hide stays strictly ordered after any
+        // show_overlay_state / show_overlay_notice already queued there.
+        let _ = app_handle.run_on_main_thread(|| {
+            crate::native_overlay::hide();
         });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // Always hide the overlay regardless of settings - if setting was changed while recording,
+        // we still want to hide it properly
+        if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
+            // Snapshot before doing anything observable, so any show that lands
+            // after this point invalidates the delayed hide below.
+            let scheduled_at = OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst);
+            // Emit event to trigger fade-out animation
+            let _ = overlay_window.emit("hide-overlay", ());
+            // Hide the window after a short delay to allow animation to complete,
+            // unless a newer session has shown the overlay again by then.
+            let window_clone = overlay_window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                if OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst) != scheduled_at {
+                    log::debug!(
+                        "Skipping stale overlay hide: a newer session is showing the overlay"
+                    );
+                    return;
+                }
+                let _ = window_clone.hide();
+            });
+        }
     }
 }
 
@@ -819,6 +831,30 @@ static LAYER_SHELL_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// whenever the user changes whether the overlay is shown.
 pub fn update_overlay_enabled_cache(enabled: bool) {
     OVERLAY_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+#[cfg(target_os = "windows")]
+pub fn on_stream_text(committed: &str, tentative: &str) {
+    if OVERLAY_ENABLED.load(Ordering::Relaxed) {
+        crate::native_overlay::stream_text(committed, tentative);
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn on_stream_working(kind: crate::managers::transcription::StreamWorkKind) {
+    if OVERLAY_ENABLED.load(Ordering::Relaxed) {
+        crate::native_overlay::stream_working(kind);
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn on_model_loading(loading: bool) {
+    crate::native_overlay::model_loading(loading);
+}
+
+#[cfg(target_os = "windows")]
+pub fn on_theme_changed(theme: settings::Theme) {
+    crate::native_overlay::theme_changed(theme);
 }
 
 pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
@@ -848,16 +884,25 @@ pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
     }
     LAST_MIC_LEVEL_EMIT.store(now, Ordering::Relaxed);
 
-    // Target only the overlay window. In Tauri 2 both `AppHandle::emit`
-    // and `WebviewWindow::emit` broadcast to all webviews; Tauri's
-    // listener filter then skips webviews with no registered listener
-    // for the event, so the settings webview never received `mic-level`.
-    // But the previous dual-call pattern still produced two `eval_script`
-    // calls to the overlay per audio callback (one from each .emit()).
-    // `emit_to` with the overlay's window label produces a single
-    // eval_script call per callback, cutting the per-callback WebKit
-    // dispatch work in half.
-    let _ = app_handle.emit_to("recording_overlay", "mic-level", levels);
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app_handle;
+        crate::native_overlay::mic_levels(levels);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        // Target only the overlay window. In Tauri 2 both `AppHandle::emit`
+        // and `WebviewWindow::emit` broadcast to all webviews; Tauri's
+        // listener filter then skips webviews with no registered listener
+        // for the event, so the settings webview never received `mic-level`.
+        // But the previous dual-call pattern still produced two `eval_script`
+        // calls to the overlay per audio callback (one from each .emit()).
+        // `emit_to` with the overlay's window label produces a single
+        // eval_script call per callback, cutting the per-callback WebKit
+        // dispatch work in half.
+        let _ = app_handle.emit_to("recording_overlay", "mic-level", levels);
+    }
 }
 
 #[cfg(test)]
