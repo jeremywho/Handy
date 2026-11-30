@@ -267,7 +267,7 @@ fn split_versioned_so(name: &str) -> Option<(&str, usize)> {
 ///
 /// Source of truth: src/i18n/locales/*/translation.json
 /// The English "tray" section defines the struct fields, plus every
-/// `errors.*Title` for notice titles.
+/// `errors.*Title` for notice titles and `overlay.*` for native overlay labels.
 fn generate_tray_translations() {
     use std::collections::BTreeMap;
     use std::fs;
@@ -304,6 +304,16 @@ fn generate_tray_translations() {
                 .filter(|(key, _)| key.ends_with("Title"));
             for (key, title) in titles {
                 tray[key] = title.clone();
+            }
+            if let Some(overlay) = parsed.get("overlay").and_then(|o| o.as_object()) {
+                for (key, value) in overlay {
+                    let mut chars = key.chars();
+                    if let Some(first) = chars.next() {
+                        let prefixed =
+                            format!("overlay{}{}", first.to_ascii_uppercase(), chars.as_str());
+                        tray[prefixed] = value.clone();
+                    }
+                }
             }
             translations.insert(lang, tray);
         }

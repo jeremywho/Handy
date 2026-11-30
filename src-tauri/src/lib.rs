@@ -19,6 +19,8 @@ mod languages;
 mod llm_client;
 mod managers;
 mod memory;
+#[cfg(target_os = "windows")]
+mod native_overlay;
 mod notices;
 mod overlay;
 mod paste_tx;
@@ -233,6 +235,22 @@ fn apply_startup_activation_policy(app: &mut tauri::App, headless_mode: bool) {
         log::info!("Starting hidden in the menu bar: launching as Accessory (no Dock icon)");
         app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     }
+}
+
+fn can_start_without_main_window(
+    platform_supports_lazy_main: bool,
+    onboarding_completed: bool,
+    should_hide: bool,
+    tray_available: bool,
+    should_force_show: bool,
+    needs_model_migration: bool,
+) -> bool {
+    platform_supports_lazy_main
+        && onboarding_completed
+        && should_hide
+        && tray_available
+        && !should_force_show
+        && !needs_model_migration
 }
 
 #[allow(unused_variables)]
@@ -1129,16 +1147,7 @@ pub fn run(cli_args: CliArgs) {
                 return Ok(());
             }
 
-            build_main_window(app.handle())?;
-
             let mut settings = get_settings(app.handle());
-
-            // Apply the persisted appearance theme to the native title bar before
-            // the window is shown, so it matches the in-app palette without a flash
-            // of the wrong theme. See `apply_window_theme` for what this does per
-            // platform.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            shortcut::apply_window_theme(app.handle(), settings.theme);
 
             // CLI --debug flag overrides debug_mode and log level (runtime-only, not persisted)
             if cli_args.debug {
@@ -1191,10 +1200,40 @@ pub fn run(cli_args: CliArgs) {
                 let _ = crate::managers::transcription::get_available_accelerators(&tm);
             });
 
-            // Permission onboarding always opens the window.
+            // Permission onboarding or retired-model migration always opens the window.
+            let starts_hidden = tray::starts_hidden(&settings, &cli_args);
+            let tray_available = tray::tray_enabled(&settings, &cli_args);
             let should_force_show = should_force_show_permissions_window(&app_handle);
-            if should_force_show || !tray::starts_hidden(&settings, &cli_args) {
+            let needs_model_migration = app_handle
+                .state::<Arc<ModelManager>>()
+                .get_retired_models()
+                .iter()
+                .any(|m| m.id == settings.selected_model);
+
+            if can_start_without_main_window(
+                cfg!(not(target_os = "macos")),
+                settings.onboarding_completed,
+                starts_hidden,
+                tray_available,
+                should_force_show,
+                needs_model_migration,
+            ) {
+                if let Err(err) = commands::initialize_enigo(app_handle.clone()) {
+                    log::warn!("Failed to initialize Enigo during hidden startup: {err}");
+                }
+                if let Err(err) = commands::initialize_shortcuts(app_handle.clone()) {
+                    log::warn!("Failed to initialize shortcuts during hidden startup: {err}");
+                }
+            } else if should_force_show
+                || !starts_hidden
+                || !settings.onboarding_completed
+                || needs_model_migration
+            {
                 show_main_window(&app_handle);
+            } else {
+                build_main_window(&app_handle)?;
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                shortcut::apply_window_theme(&app_handle, settings.theme);
             }
 
             // Handy wasn't running, so no single-instance callback handles this flag; do it here (#2554).
@@ -1291,4 +1330,34 @@ pub fn run(cli_args: CliArgs) {
         // could block quitting behind a hung model load.
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_start_without_main_window;
+
+    #[test]
+    fn lazy_main_window_requires_hidden_returning_tray_launch_without_blockers() {
+        assert!(can_start_without_main_window(
+            true, true, true, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            false, true, true, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, false, true, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, false, true, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, true, false, false, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, true, true, true, false
+        ));
+        assert!(!can_start_without_main_window(
+            true, true, true, true, false, true
+        ));
+    }
 }
