@@ -659,11 +659,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
         })
         .transpose()?;
 
-    // Platform-specific accelerators
-    #[cfg(target_os = "macos")]
-    let (settings_accelerator, quit_accelerator) = (Some("Cmd+,"), Some("Cmd+Q"));
-    #[cfg(not(target_os = "macos"))]
-    let (settings_accelerator, quit_accelerator) = (Some("Ctrl+,"), Some("Ctrl+Q"));
+    let (settings_accelerator, quit_accelerator) = tray_accelerators();
 
     // Create common menu items
     let version_label = version_label();
@@ -786,6 +782,24 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
     }
 
     Ok((menu, tooltip))
+}
+
+fn tray_accelerators() -> (Option<&'static str>, Option<&'static str>) {
+    #[cfg(target_os = "macos")]
+    {
+        (Some("Cmd+,"), Some("Cmd+Q"))
+    }
+    // Windows tray popup menus never dispatch HACCEL via TranslateAcceleratorW,
+    // and muda 0.19.3 (tauri 2.11.5) drops Menu without DestroyAcceleratorTable,
+    // leaking one USER handle per rebuild.
+    #[cfg(target_os = "windows")]
+    {
+        (None, None)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        (Some("Ctrl+,"), Some("Ctrl+Q"))
+    }
 }
 
 fn last_transcript_text(entry: &HistoryEntry) -> &str {
@@ -933,8 +947,8 @@ mod startup_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        get_icon_path, language_menu, last_transcript_text, load_tray_icon, AppTheme, MenuInputs,
-        TrayDesired, TrayIconState,
+        get_icon_path, language_menu, last_transcript_text, load_tray_icon, tray_accelerators,
+        AppTheme, MenuInputs, TrayDesired, TrayIconState,
     };
     use crate::managers::history::HistoryEntry;
     use crate::managers::model::{ModelInfo, ModelSource};
@@ -1122,5 +1136,16 @@ mod tests {
     #[test]
     fn idle_and_busy_menus_differ() {
         assert_ne!(inputs(false), inputs(true));
+    }
+
+    #[test]
+    fn tray_accelerators_match_platform() {
+        let (settings, quit) = tray_accelerators();
+        #[cfg(target_os = "macos")]
+        assert_eq!((settings, quit), (Some("Cmd+,"), Some("Cmd+Q")));
+        #[cfg(target_os = "windows")]
+        assert_eq!((settings, quit), (None, None));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        assert_eq!((settings, quit), (Some("Ctrl+,"), Some("Ctrl+Q")));
     }
 }
