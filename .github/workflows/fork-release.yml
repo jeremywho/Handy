@@ -380,6 +380,9 @@ jobs:
       - name: Translation consistency
         run: bun run check:translations
 
+      - name: Color-mix fallbacks
+        run: bun run check:color-fallbacks
+
       - name: Model language coverage
         run: bun run check:model-languages
 
