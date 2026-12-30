@@ -605,8 +605,9 @@ impl ShortcutAction for TranscribeAction {
         let overlay_started = Instant::now();
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => utils::show_streaming_overlay(app),
-            OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app),
-            OverlayStyle::None => {} // show_overlay_state no-ops on None anyway
+            OverlayStyle::Live | OverlayStyle::Minimal | OverlayStyle::None => {
+                show_recording_overlay(app)
+            }
         }
         // Everything above runs before capture can begin, so each span here is
         // added keypress->capture latency.

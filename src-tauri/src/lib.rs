@@ -5,6 +5,7 @@ mod apple_intelligence;
 mod audio_feedback;
 pub mod audio_toolkit;
 mod autostart;
+mod carthing_telemetry;
 mod catalog;
 mod chinese_script;
 pub mod cli;

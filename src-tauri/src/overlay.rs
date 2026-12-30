@@ -493,6 +493,7 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
     // only chooses Top vs Bottom placement. Checked here (off the main thread)
     // so the common overlay-disabled case never pays for a main-thread hop.
     let settings = settings::get_settings(app_handle);
+    crate::carthing_telemetry::show(state, settings.selected_microphone.as_deref());
     if settings.overlay_style == OverlayStyle::None {
         return;
     }
@@ -598,6 +599,7 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
 /// first sample chunk. Audio feedback uses the same backend readiness signal,
 /// but this targeted event is skipped when overlays are disabled.
 pub fn emit_recording_ready(app_handle: &AppHandle) {
+    crate::carthing_telemetry::recording_ready();
     if !OVERLAY_ENABLED.load(Ordering::Relaxed) {
         return;
     }
@@ -644,10 +646,29 @@ pub fn show_processing_overlay(app_handle: &AppHandle) {
 /// [`NOTICE_HOLD`] unless something newer has shown. With the overlay off, it
 /// still hides the session's overlay in case the setting changed mid-session.
 pub fn show_overlay_notice(app_handle: &AppHandle, notice: &Notice) {
+    let settings_snapshot = settings::get_settings(app_handle);
+    let locale_snapshot =
+        (!settings_snapshot.app_language.is_empty()).then_some(settings_snapshot.app_language);
+    let notice_title = notice
+        .code
+        .tray_title(&crate::tray_i18n::get_tray_translations(locale_snapshot))
+        .to_string();
+    #[cfg(target_os = "windows")]
+    let notice_body = crate::native_overlay::notice_explanation(notice.code);
+    #[cfg(not(target_os = "windows"))]
+    let notice_body: Option<&str> = None;
+
     if !OVERLAY_ENABLED.load(Ordering::Relaxed) {
-        hide_recording_overlay(app_handle);
+        hide_desktop_overlay(app_handle);
+        crate::carthing_telemetry::show_notice(
+            &notice_title,
+            notice_body,
+            notice.level,
+            Some(NOTICE_HOLD),
+        );
         return;
     }
+    crate::carthing_telemetry::show_notice(&notice_title, notice_body, notice.level, None);
     OVERLAY_SESSION_SHOWING.store(false, Ordering::SeqCst);
 
     let state = notice_state(OVERLAY_SESSION_LIVE.load(Ordering::SeqCst));
@@ -778,6 +799,11 @@ static OVERLAY_SESSION_LIVE: AtomicBool = AtomicBool::new(false);
 
 /// Hides the recording overlay window with fade-out animation
 pub fn hide_recording_overlay(app_handle: &AppHandle) {
+    crate::carthing_telemetry::hide();
+    hide_desktop_overlay(app_handle);
+}
+
+fn hide_desktop_overlay(app_handle: &AppHandle) {
     OVERLAY_SESSION_SHOWING.store(false, Ordering::SeqCst);
     OVERLAY_SESSION_LIVE.store(false, Ordering::SeqCst);
     #[cfg(target_os = "windows")]
@@ -835,6 +861,7 @@ pub fn update_overlay_enabled_cache(enabled: bool) {
 
 #[cfg(target_os = "windows")]
 pub fn on_stream_text(committed: &str, tentative: &str) {
+    crate::carthing_telemetry::stream_text(committed, tentative);
     if OVERLAY_ENABLED.load(Ordering::Relaxed) {
         crate::native_overlay::stream_text(committed, tentative);
     }
@@ -842,6 +869,7 @@ pub fn on_stream_text(committed: &str, tentative: &str) {
 
 #[cfg(target_os = "windows")]
 pub fn on_stream_working(kind: crate::managers::transcription::StreamWorkKind) {
+    crate::carthing_telemetry::stream_working(kind);
     if OVERLAY_ENABLED.load(Ordering::Relaxed) {
         crate::native_overlay::stream_working(kind);
     }
@@ -849,6 +877,7 @@ pub fn on_stream_working(kind: crate::managers::transcription::StreamWorkKind) {
 
 #[cfg(target_os = "windows")]
 pub fn on_model_loading(loading: bool) {
+    crate::carthing_telemetry::model_loading(loading);
     crate::native_overlay::model_loading(loading);
 }
 
@@ -858,6 +887,7 @@ pub fn on_theme_changed(theme: settings::Theme) {
 }
 
 pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
+    crate::carthing_telemetry::emit_levels(levels);
     // Skip emission when the overlay is disabled. The recording_overlay
     // window is created at boot regardless of overlay_style, so without this
     // guard a hidden overlay's WebKit subprocess still
